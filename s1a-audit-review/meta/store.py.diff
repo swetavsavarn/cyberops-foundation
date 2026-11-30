@@ -1,0 +1,111 @@
+--- /Users/swetavsavarn/Library/Application Support/Cursor/AgentStores/cursor_agent_stores/d5683100-01fa-420e-a8aa-4423c56e8883/files/s1a-audit-package/sources/cyberops_foundation/store.py	2026-11-30 20:19:46
++++ /Users/swetavsavarn/VMs/cyberops-foundation/cyberops_foundation/store.py	2026-11-30 20:31:04
+@@ -1797,29 +1797,91 @@
+             return out
+ 
+         victims = self._execution_txn(work)
++        from .execution.spool import (
++            SpoolPathError,
++            expected_spool_path_rel,
++            resolve_confined_spool_dir,
++        )
++        import shutil
++
+         for d in victims:
+             eid = d["execution_id"]
+-            rel = d.get("spool_path_rel") or f"spool/execution/{eid}"
+-            path = self.root / rel
++            rel_db = d.get("spool_path_rel")
+             # Never delete if job somehow became active again.
+             cur = self._execution_get(eid)
+             if not cur or cur["state"] in ACTIVE_STATES:
+                 continue
+             if cur["state"] == "indeterminate" or cur["overall_result"] == "indeterminate":
+                 continue
+-            if path.is_dir():
+-                import shutil
++
++            try:
++                expected_rel = expected_spool_path_rel(eid)
++                path = resolve_confined_spool_dir(self.root, eid, rel_db)
++            except SpoolPathError as exc:
++                cid = new_id("sclean")
++                reason = "spool_path_rejected"
++                detail = str(exc)
++
++                def reject_row(
++                    conn: sqlite3.Connection,
++                    _cid=cid,
++                    _eid=eid,
++                    _rel=str(rel_db or ""),
++                    _reason=reason,
++                ):
++                    conn.execute(
++                        "INSERT INTO spool_cleanup_audit"
++                        "(cleanup_id, execution_id, spool_path_rel, reason, cleaned_at) "
++                        "VALUES (?,?,?,?,?)",
++                        (_cid, _eid, _rel, _reason, when.isoformat()),
++                    )
++
++                self._execution_txn(reject_row)
++                self.audit(
++                    "spool_cleanup_rejected",
++                    "execution",
++                    eid,
++                    {
++                        "reason": reason,
++                        "detail": detail,
++                        "spool_path_rel": rel_db,
++                    },
++                )
++                continue
+ 
++            # Idempotent: missing directory counts as already cleaned.
++            if path.is_dir():
+                 marker = path / ".cleanup_in_progress"
+                 try:
+                     marker.write_text(when.isoformat(), encoding="utf-8")
+-                    shutil.rmtree(path)
++                    # Re-resolve after marker write to catch TOCTOU symlink swap.
++                    path2 = resolve_confined_spool_dir(self.root, eid, expected_rel)
++                    if path2 != path:
++                        raise SpoolPathError("spool path changed during cleanup")
++                    shutil.rmtree(path2)
++                except SpoolPathError as exc:
++                    self.audit(
++                        "spool_cleanup_rejected",
++                        "execution",
++                        eid,
++                        {"reason": "spool_path_rejected", "detail": str(exc)},
++                    )
++                    continue
+                 except OSError:
++                    # Partial failure: safe to retry later (idempotent).
+                     continue
++
+             cid = new_id("sclean")
+-            def audit_row(conn: sqlite3.Connection, _cid=cid, _eid=eid, _rel=rel):
++
++            def audit_row(
++                conn: sqlite3.Connection,
++                _cid=cid,
++                _eid=eid,
++                _rel=expected_rel,
++            ):
+                 conn.execute(
+-                    "INSERT INTO spool_cleanup_audit(cleanup_id, execution_id, spool_path_rel, reason, cleaned_at) "
++                    "INSERT INTO spool_cleanup_audit"
++                    "(cleanup_id, execution_id, spool_path_rel, reason, cleaned_at) "
+                     "VALUES (?,?,?,?,?)",
+                     (_cid, _eid, _rel, "ttl_expired", when.isoformat()),
+                 )
+@@ -1829,7 +1891,7 @@
+                 "spool_cleaned",
+                 "execution",
+                 eid,
+-                {"reason": "ttl_expired", "spool_path_rel": rel},
++                {"reason": "ttl_expired", "spool_path_rel": expected_rel},
+             )
+-            cleaned.append({"execution_id": eid, "spool_path_rel": rel})
++            cleaned.append({"execution_id": eid, "spool_path_rel": expected_rel})
+         return cleaned

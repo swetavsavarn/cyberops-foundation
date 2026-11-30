@@ -1,0 +1,32 @@
+[
+  {
+    "path": "cyberops_foundation/execution/supervisor.py",
+    "bytes": 17317,
+    "sha256": "47d62a51adb3d754a20d77ae0bdfebfc5a3db31b4c4bfff9102b2bce7d73d0e8"
+  },
+  {
+    "path": "cyberops_foundation/execution/spool.py",
+    "bytes": 5357,
+    "sha256": "c536a87d87d6c47a8f165f95d59657bccbdd67cf1982210bee787301b4e64c6a"
+  },
+  {
+    "path": "cyberops_foundation/store.py",
+    "bytes": 77466,
+    "sha256": "0736242a3c44fed620b7a4363bd79e9331b6b3238620848a15e9428501a623d3"
+  },
+  {
+    "path": "tests/test_s1a_hardening.py",
+    "bytes": 29887,
+    "sha256": "7c200fa6fd03b569bbb70798bfc90730b2e40409bb6ea3db237ba88a7ecef954"
+  },
+  {
+    "path": "docs/S1A_STATUS.md",
+    "bytes": 3266,
+    "sha256": "ba939a6ff654a9ad04ab95cd4028fdb3f874163ade59d7a961e84124862197e5"
+  },
+  {
+    "path": "docs/THREAT_MODEL.md",
+    "bytes": 4935,
+    "sha256": "5b3097b89ffc33ba3f1e2995e90e4431857c8b31735b74bf7904e6748ff1e7fb"
+  }
+]

@@ -1,0 +1,45 @@
+schema_version: "1.0.0"
+engagement_id: "eng_example_001"
+config_version: 7
+name: "Example web engagement"
+
+targets:
+  domains:
+    - example.com
+    - "*.api.example.com"
+  ipv4: ["203.0.113.0/24"]
+  ipv6: ["2001:db8::/32"]
+  urls:
+    - pattern: "https://shop.example.com/api/*"
+      ports: [443]
+      protocols: ["https"]
+
+exclusions:
+  domains: ["admin.example.com"]
+  ipv4: ["203.0.113.50"]
+  paths: ["/admin/*"]
+
+endpoints:
+  - http_method: GET
+    path: /api/users/*
+    hostname: api.example.com
+    protocols: ["https"]
+    ports: [443]
+  - http_method: "*"
+    path: /health
+    ip: "203.0.113.10"
+
+methods:
+  passive_recon: allow
+  active_web_scanning: allow
+  exploitation: deny
+
+rate_limits:
+  requests_per_second: 5
+  max_concurrency: 2
+
+time_windows: []
+
+approval_requirements:
+  default_ttl_seconds: 3600
+  required_for: ["active_web_scanning"]

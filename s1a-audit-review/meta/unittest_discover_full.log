@@ -1,0 +1,210 @@
+test_rejects_additional_args (test_execution.TestAdapterValidation.test_rejects_additional_args) ... ok
+test_rejects_aggressive_scan_type (test_execution.TestAdapterValidation.test_rejects_aggressive_scan_type) ... ok
+test_rejects_secret_field (test_execution.TestAdapterValidation.test_rejects_secret_field) ... ok
+test_scan_type_required (test_execution.TestAdapterValidation.test_scan_type_required) ... ok
+test_url_hostname_validated (test_execution.TestAdapterValidation.test_url_hostname_validated) ... ok
+test_denied_launches_zero_child_processes (test_execution.TestAuthorization.test_denied_launches_zero_child_processes)
+H1: denied requests must not launch the tool (including version probes). ... ok
+test_deny_exploitation (test_execution.TestAuthorization.test_deny_exploitation) ... ok
+test_require_approval_without_id (test_execution.TestAuthorization.test_require_approval_without_id) ... ok
+test_optional_truncation_warnings (test_execution.TestCaptureTruncation.test_optional_truncation_warnings) ... ok
+test_required_truncation_not_success (test_execution.TestCaptureTruncation.test_required_truncation_not_success) ... ok
+test_child_env_excludes_run_token_and_parent_secrets (test_execution.TestChildEnvironment.test_child_env_excludes_run_token_and_parent_secrets) ... ok
+test_engagement_busy (test_execution.TestConcurrency.test_engagement_busy) ... ok
+test_closed_store_rejects (test_execution.TestHappyPath.test_closed_store_rejects) ... ok
+test_idempotent_client_request (test_execution.TestHappyPath.test_idempotent_client_request) ... ok
+test_recorded_success (test_execution.TestHappyPath.test_recorded_success) ... ok
+test_untrusted_python_rejected (test_execution.TestIntegrity.test_untrusted_python_rejected) ... ok
+test_world_writable_tool_rejected (test_execution.TestIntegrity.test_world_writable_tool_rejected) ... ok
+test_execution_jobs_table_exists (test_execution.TestMigration004.test_execution_jobs_table_exists) ... ok
+test_execution_not_in_package_all (test_execution.TestPublicApiSurface.test_execution_not_in_package_all) ... ok
+test_ready_mismatch_aborts_without_child (test_execution.TestReadyMismatch.test_ready_mismatch_aborts_without_child) ... ok
+test_missing_spool_after_claimed_indeterminate (test_execution.TestRecovery.test_missing_spool_after_claimed_indeterminate) ... ok
+test_spawn_reserved_abandon (test_execution.TestRecovery.test_spawn_reserved_abandon) ... ok
+test_secret_args_rejected (test_execution.TestRedaction.test_secret_args_rejected) ... ok
+test_finalization_cas_no_overwrite (test_execution.TestStateMachine.test_finalization_cas_no_overwrite) ... ok
+test_illegal_transition_rejected (test_execution.TestStateMachine.test_illegal_transition_rejected) ... ok
+test_update_cannot_set_state (test_execution.TestStateMachine.test_update_cannot_set_state) ... ok
+test_abort_before_spawn (test_execution.TestSupervisorUnit.test_abort_before_spawn) ... ok
+test_supervisor_rejects_empty_trust_prefixes (test_execution.TestSupervisorUnit.test_supervisor_rejects_empty_trust_prefixes) ... ok
+test_timeout_fails (test_execution.TestTimeout.test_timeout_fails) ... ok
+test_broad_users_rejected (test_execution.TestTrustConfig.test_broad_users_rejected) ... ok
+test_empty_prefixes_rejected (test_execution.TestTrustConfig.test_empty_prefixes_rejected) ... ok
+test_max_active_ceiling_bounds (test_execution.TestTrustConfig.test_max_active_ceiling_bounds) ... ok
+test_omitted_prefixes_fail_config (test_execution.TestTrustConfig.test_omitted_prefixes_fail_config) ... ok
+test_root_prefix_rejected (test_execution.TestTrustConfig.test_root_prefix_rejected) ... ok
+test_action_fingerprint_mismatch (test_foundation.TestApprovals.test_action_fingerprint_mismatch) ... ok
+test_expiry (test_foundation.TestApprovals.test_expiry) ... ok
+test_fingerprint_changes_when_action_changes (test_foundation.TestApprovals.test_fingerprint_changes_when_action_changes) ... ok
+test_rejects_ai_operator_identity (test_foundation.TestApprovals.test_rejects_ai_operator_identity) ... ok
+test_rejects_non_explicit_confirmation (test_foundation.TestApprovals.test_rejects_non_explicit_confirmation) ... ok
+test_revocation (test_foundation.TestApprovals.test_revocation) ... ok
+test_scope_hash_mismatch (test_foundation.TestApprovals.test_scope_hash_mismatch) ... ok
+test_signature_roundtrip (test_foundation.TestApprovals.test_signature_roundtrip) ... ok
+test_confirm_requires_confirmation_event (test_foundation.TestConfirmFinding.test_confirm_requires_confirmation_event) ... ok
+test_duplicate_merges_without_evidence_loss (test_foundation.TestDedup.test_duplicate_merges_without_evidence_loss) ... ok
+test_evidence_not_overwritten_on_same_hash (test_foundation.TestEvidenceVault.test_evidence_not_overwritten_on_same_hash) ... ok
+test_http_exchange_redacts_auth_headers (test_foundation.TestEvidenceVault.test_http_exchange_redacts_auth_headers) ... ok
+test_store_and_verify_integrity (test_foundation.TestEvidenceVault.test_store_and_verify_integrity) ... ok
+test_cannot_create_confirmed_without_operator (test_foundation.TestFindingSchema.test_cannot_create_confirmed_without_operator) ... ok
+test_cannot_transition_to_confirmed_without_flag (test_foundation.TestFindingSchema.test_cannot_transition_to_confirmed_without_flag) ... ok
+test_create_and_validate_finding (test_foundation.TestFindingSchema.test_create_and_validate_finding) ... ok
+test_secret_keys_rejected_in_extra (test_foundation.TestFindingSchema.test_secret_keys_rejected_in_extra) ... ok
+test_upsert_rejects_validated_ingest (test_foundation.TestFindingSchema.test_upsert_rejects_validated_ingest) ... ok
+test_migration_applied_and_reopen (test_foundation.TestMigration.test_migration_applied_and_reopen) ... ok
+test_failed_approval_does_not_consume (test_remediation.TestApprovalTxn.test_failed_approval_does_not_consume) ... ok
+test_mid_transaction_failure_rolls_back (test_remediation.TestApprovalTxn.test_mid_transaction_failure_rolls_back) ... ok
+test_direct_persist_ai_rejected (test_remediation.TestCeremonyHardening.test_direct_persist_ai_rejected) ... ok
+test_fabricated_event_cannot_confirm_finding (test_remediation.TestCeremonyHardening.test_fabricated_event_cannot_confirm_finding) ... ok
+test_fabricated_human_event_cannot_persist_or_approve (test_remediation.TestCeremonyHardening.test_fabricated_human_event_cannot_persist_or_approve) ... ok
+test_interactive_valid (test_remediation.TestCeremonyHardening.test_interactive_valid) ... ok
+test_public_seal_confirmation_not_supported (test_remediation.TestCeremonyHardening.test_public_seal_confirmation_not_supported) ... ok
+test_scripted_ai_rejected (test_remediation.TestCeremonyHardening.test_scripted_ai_rejected) ... ok
+test_valid_ceremony_path_succeeds (test_remediation.TestCeremonyHardening.test_valid_ceremony_path_succeeds) ... ok
+test_wrong_nonce_rejected (test_remediation.TestCeremonyHardening.test_wrong_nonce_rejected) ... ok
+test_context_manager_closes (test_remediation.TestClosedStateContract.test_context_manager_closes) ... ok
+test_double_close_safe (test_remediation.TestClosedStateContract.test_double_close_safe) ... ok
+test_enter_rejects_closed_store (test_remediation.TestClosedStateContract.test_enter_rejects_closed_store) ... ok
+test_every_public_method_rejects_after_close (test_remediation.TestClosedStateContract.test_every_public_method_rejects_after_close) ... ok
+test_lifecycle_after_close_does_not_mutate_fs (test_remediation.TestClosedStateContract.test_lifecycle_after_close_does_not_mutate_fs) ... ok
+test_no_sqlite_or_audit_mutation_after_close (test_remediation.TestClosedStateContract.test_no_sqlite_or_audit_mutation_after_close) ... ok
+test_concurrent_consume (test_remediation.TestConfirmationPurpose.test_concurrent_consume) ... ok
+test_expired_and_wrong_fingerprint (test_remediation.TestConfirmationPurpose.test_expired_and_wrong_fingerprint) ... ok
+test_finding_confirm_one_time (test_remediation.TestConfirmationPurpose.test_finding_confirm_one_time) ... ok
+test_purpose_cross_use_rejected (test_remediation.TestConfirmationPurpose.test_purpose_cross_use_rejected) ... ok
+test_rollback_consistency (test_remediation.TestConfirmationPurpose.test_rollback_consistency) ... ok
+test_caller_mac_key_and_self_sealed_grant_cannot_allow (test_remediation.TestCryptoApprovalVerification.test_caller_mac_key_and_self_sealed_grant_cannot_allow)
+Critical bypass regression: public evaluate must not trust caller MAC keys. ... ok
+test_expired_and_revoked_key_rejected (test_remediation.TestCryptoApprovalVerification.test_expired_and_revoked_key_rejected) ... ok
+test_forged_and_empty_signature_rejected (test_remediation.TestCryptoApprovalVerification.test_forged_and_empty_signature_rejected) ... ok
+test_forged_verified_approval_cannot_allow (test_remediation.TestCryptoApprovalVerification.test_forged_verified_approval_cannot_allow) ... ok
+test_raw_approval_record_cannot_bypass (test_remediation.TestCryptoApprovalVerification.test_raw_approval_record_cannot_bypass) ... ok
+test_stale_grant_after_expiry_or_revocation (test_remediation.TestCryptoApprovalVerification.test_stale_grant_after_expiry_or_revocation) ... ok
+test_tampered_fingerprint_and_scope_rejected (test_remediation.TestCryptoApprovalVerification.test_tampered_fingerprint_and_scope_rejected) ... ok
+test_unknown_key_id_rejected (test_remediation.TestCryptoApprovalVerification.test_unknown_key_id_rejected) ... ok
+test_valid_signed_approval_accepted (test_remediation.TestCryptoApprovalVerification.test_valid_signed_approval_accepted) ... ok
+test_constructor_failure_seals_vault_and_releases_lock (test_remediation.TestEvidenceVaultLifecycle.test_constructor_failure_seals_vault_and_releases_lock) ... ok
+test_double_close_keeps_vault_sealed (test_remediation.TestEvidenceVaultLifecycle.test_double_close_keeps_vault_sealed) ... ok
+test_held_vault_rejects_all_ops_after_close_without_fs_mutation (test_remediation.TestEvidenceVaultLifecycle.test_held_vault_rejects_all_ops_after_close_without_fs_mutation) ... ok
+test_open_vault_mutations_and_reads_work (test_remediation.TestEvidenceVaultLifecycle.test_open_vault_mutations_and_reads_work) ... ok
+test_stale_vault_cannot_mutate_after_second_store_owns_root (test_remediation.TestEvidenceVaultLifecycle.test_stale_vault_cannot_mutate_after_second_store_owns_root) ... ok
+test_no_silent_merge_closed (test_remediation.TestFindingLifecycleExtras.test_no_silent_merge_closed) ... ok
+test_atomic_key_write_cleans_tmp_on_failure (test_remediation.TestGaps.test_atomic_key_write_cleans_tmp_on_failure)
+Interrupted atomic writes must not leave durable .tmp material behind. ... ok
+test_dst_membership (test_remediation.TestGaps.test_dst_membership) ... ok
+test_key_rotate_revoke_recover (test_remediation.TestGaps.test_key_rotate_revoke_recover) ... ok
+test_migration_from_001_only (test_remediation.TestGaps.test_migration_from_001_only) ... ok
+test_non_http_happy_path (test_remediation.TestGaps.test_non_http_happy_path) ... ok
+test_overnight_weekday (test_remediation.TestGaps.test_overnight_weekday) ... ok
+test_policy_required_for_matrix (test_remediation.TestGaps.test_policy_required_for_matrix) ... ok
+test_root_wildcard (test_remediation.TestGaps.test_root_wildcard) ... ok
+test_specificity_conflict (test_remediation.TestGaps.test_specificity_conflict) ... ok
+test_url_include_match (test_remediation.TestGaps.test_url_include_match) ... ok
+test_committed_outcomes_for_all_lifecycle_callers (test_remediation.TestKeyLifecycleFailureInjection.test_committed_outcomes_for_all_lifecycle_callers) ... ok
+test_current_pointer_replace_failure_after_key_file (test_remediation.TestKeyLifecycleFailureInjection.test_current_pointer_replace_failure_after_key_file) ... ok
+test_key_file_create_failure_leaves_no_current (test_remediation.TestKeyLifecycleFailureInjection.test_key_file_create_failure_leaves_no_current) ... ok
+test_reconciliation_failure_closes_store_not_reported_as_success (test_remediation.TestKeyLifecycleFailureInjection.test_reconciliation_failure_closes_store_not_reported_as_success) ... ok
+test_recover_set_current_true_sync_failure_fail_closes (test_remediation.TestKeyLifecycleFailureInjection.test_recover_set_current_true_sync_failure_fail_closes)
+recover_key_from_backup(set_current=True) must not report success if sync fails. ... ok
+test_recovered_outcomes_for_all_lifecycle_callers (test_remediation.TestKeyLifecycleFailureInjection.test_recovered_outcomes_for_all_lifecycle_callers)
+recovered ≠ ordinary commit; each caller surfaces catalog_outcome. ... ok
+test_recovered_result_is_not_treated_as_commit (test_remediation.TestKeyLifecycleFailureInjection.test_recovered_result_is_not_treated_as_commit)
+Document: recovered means catalog repaired after SQLite failure, not commit. ... ok
+test_sqlite_begin_failure_fail_closes_when_sync_also_fails (test_remediation.TestKeyLifecycleFailureInjection.test_sqlite_begin_failure_fail_closes_when_sync_also_fails) ... ok
+test_sqlite_insert_failure_fail_closes_when_sync_also_fails (test_remediation.TestKeyLifecycleFailureInjection.test_sqlite_insert_failure_fail_closes_when_sync_also_fails) ... ok
+test_sqlite_update_failure_fail_closes_when_sync_also_fails (test_remediation.TestKeyLifecycleFailureInjection.test_sqlite_update_failure_fail_closes_when_sync_also_fails) ... ok
+test_concurrent_consume_still_atomic_after_lock_changes (test_remediation.TestKeyRotationCeremonyConcurrency.test_concurrent_consume_still_atomic_after_lock_changes) ... ok
+test_historical_approval_after_rotation_and_revocation (test_remediation.TestKeyRotationCeremonyConcurrency.test_historical_approval_after_rotation_and_revocation) ... ok
+test_rotate_during_paused_ceremony_rejects_stale_event (test_remediation.TestKeyRotationCeremonyConcurrency.test_rotate_during_paused_ceremony_rejects_stale_event) ... ok
+test_forged_approval_via_foreign_signer_not_accepted (test_remediation.TestPublicApiKeyIsolation.test_forged_approval_via_foreign_signer_not_accepted)
+Ordinary callers cannot make evaluate_and_record accept a foreign-key forged row. ... ok
+test_g2_public_surface_no_key_retrieval_route (test_remediation.TestPublicApiKeyIsolation.test_g2_public_surface_no_key_retrieval_route)
+Ordinary package API must not retrieve HMAC bytes or expose keys attribute. ... ok
+test_no_public_key_byte_exposure (test_remediation.TestPublicApiKeyIsolation.test_no_public_key_byte_exposure) ... ok
+test_catalog_mismatch_reconciled_to_filesystem_current (test_remediation.TestStorageRootExclusivity.test_catalog_mismatch_reconciled_to_filesystem_current) ... ok
+test_constructor_failure_releases_ownership (test_remediation.TestStorageRootExclusivity.test_constructor_failure_releases_ownership) ... ok
+test_empty_current_key_rejected (test_remediation.TestStorageRootExclusivity.test_empty_current_key_rejected) ... ok
+test_empty_current_pointer_rejected (test_remediation.TestStorageRootExclusivity.test_empty_current_pointer_rejected) ... ok
+test_independent_roots_open_together (test_remediation.TestStorageRootExclusivity.test_independent_roots_open_together) ... ok
+test_lock_fd_not_inheritable (test_remediation.TestStorageRootExclusivity.test_lock_fd_not_inheritable) ... ok
+test_malformed_current_pointer_rejected (test_remediation.TestStorageRootExclusivity.test_malformed_current_pointer_rejected) ... ok
+test_missing_current_key_file_rejected (test_remediation.TestStorageRootExclusivity.test_missing_current_key_file_rejected) ... ok
+test_missing_pointer_with_catalog_fails_closed (test_remediation.TestStorageRootExclusivity.test_missing_pointer_with_catalog_fails_closed) ... ok
+test_ownership_released_after_close (test_remediation.TestStorageRootExclusivity.test_ownership_released_after_close) ... ok
+test_ownership_released_after_process_kill (test_remediation.TestStorageRootExclusivity.test_ownership_released_after_process_kill) ... ok
+test_revoked_current_fails_closed_on_open (test_remediation.TestStorageRootExclusivity.test_revoked_current_fails_closed_on_open) ... ok
+test_second_instance_same_process_rejected (test_remediation.TestStorageRootExclusivity.test_second_instance_same_process_rejected) ... ok
+test_second_process_rejected (test_remediation.TestStorageRootExclusivity.test_second_process_rejected) ... ok
+test_second_process_rejected_while_child_holds (test_remediation.TestStorageRootExclusivity.test_second_process_rejected_while_child_holds) ... ok
+test_truncated_current_key_rejected (test_remediation.TestStorageRootExclusivity.test_truncated_current_key_rejected) ... ok
+test_finding_confirm_atomic_and_expired_confirmation (test_remediation.TestStoreWorkflowRuntimeRegression.test_finding_confirm_atomic_and_expired_confirmation) ... ok
+test_issue_persist_verify_approve_revoke_rotate (test_remediation.TestStoreWorkflowRuntimeRegression.test_issue_persist_verify_approve_revoke_rotate) ... ok
+test_public_evaluate_still_non_authorizing (test_remediation.TestStoreWorkflowRuntimeRegression.test_public_evaluate_still_non_authorizing) ... ok
+test_endpoint_does_not_authorize_unrelated_host (test_remediation.TestUnrelatedHostNaming.test_endpoint_does_not_authorize_unrelated_host)
+Same path on unrelated host is not authorized by the api.example.com endpoint. ... ok
+test_denied_final_authz_no_child (test_s1a_hardening.TestAuthzRevocation.test_denied_final_authz_no_child) ... ok
+test_cancel_after_exit (test_s1a_hardening.TestCancellation.test_cancel_after_exit) ... ok
+test_cancel_before_spawn_reserved (test_s1a_hardening.TestCancellation.test_cancel_before_spawn_reserved) ... ok
+test_cancel_during_execution (test_s1a_hardening.TestCancellation.test_cancel_during_execution) ... ok
+test_cancel_kills_sigterm_ignoring_descendant (test_s1a_hardening.TestCancellation.test_cancel_kills_sigterm_ignoring_descendant)
+Real process-group test (no mocks): ... ok
+test_cancel_wrong_id (test_s1a_hardening.TestCancellation.test_cancel_wrong_id) ... ok
+test_duplicate_cancel (test_s1a_hardening.TestCancellation.test_duplicate_cancel) ... ok
+test_retained_path_after_close_documented_behavior (test_s1a_hardening.TestEvidenceVaultResiduals.test_retained_path_after_close_documented_behavior) ... ok
+test_concurrent_same_request_id (test_s1a_hardening.TestIdempotency.test_concurrent_same_request_id) ... ok
+test_same_request_id_returns_existing (test_s1a_hardening.TestIdempotency.test_same_request_id_returns_existing) ... ok
+test_s1a_tables_present (test_s1a_hardening.TestMigration006.test_s1a_tables_present) ... ok
+test_rps_enforced (test_s1a_hardening.TestRateLimits.test_rps_enforced) ... ok
+test_scope_concurrency_caps_ceiling (test_s1a_hardening.TestRateLimits.test_scope_concurrency_caps_ceiling) ... ok
+test_controlled_bad_ready_supervisor (test_s1a_hardening.TestRealReadyMismatch.test_controlled_bad_ready_supervisor) ... ok
+test_ttl_cleanup_retry_after_partial_failure (test_s1a_hardening.TestSpoolRetention.test_ttl_cleanup_retry_after_partial_failure) ... ok
+test_ttl_cleanup_skips_indeterminate_and_active (test_s1a_hardening.TestSpoolRetention.test_ttl_cleanup_skips_indeterminate_and_active) ... ok
+test_ttl_never_deletes_spool_root_or_parent (test_s1a_hardening.TestSpoolRetention.test_ttl_never_deletes_spool_root_or_parent) ... ok
+test_ttl_rejects_traversal_absolute_symlink_and_cross_execution (test_s1a_hardening.TestSpoolRetention.test_ttl_rejects_traversal_absolute_symlink_and_cross_execution) ... ok
+test_realpath_is_trusted_prefix_match (test_s1a_hardening.TestTrustRealpath.test_realpath_is_trusted_prefix_match) ... ok
+test_relative_prefix_rejected (test_s1a_hardening.TestTrustRealpath.test_relative_prefix_rejected) ... ok
+test_symlink_escape_rejected (test_s1a_hardening.TestTrustRealpath.test_symlink_escape_rejected) ... ok
+test_symlinked_trusted_prefix_canonicalized (test_s1a_hardening.TestTrustRealpath.test_symlinked_trusted_prefix_canonicalized) ... ok
+test_no_silent_key_regen (test_scope_engine.TestConfirmationLifecycle.test_no_silent_key_regen) ... ok
+test_one_time_consume (test_scope_engine.TestConfirmationLifecycle.test_one_time_consume) ... ok
+test_fallback_instants_accepted (test_scope_engine.TestDST.test_fallback_instants_accepted) ... ok
+test_ftp_not_rescued (test_scope_engine.TestEndpointGovernance.test_ftp_not_rescued) ... ok
+test_identity_conflict_not_rescued (test_scope_engine.TestEndpointGovernance.test_identity_conflict_not_rescued) ... ok
+test_mismatch_blocks_domain (test_scope_engine.TestEndpointGovernance.test_mismatch_blocks_domain) ... ok
+test_missing_port_blocks (test_scope_engine.TestEndpointGovernance.test_missing_port_blocks) ... ok
+test_missing_scheme_blocks_domain_fallback (test_scope_engine.TestEndpointGovernance.test_missing_scheme_blocks_domain_fallback) ... ok
+test_verifiable_match (test_scope_engine.TestEndpointGovernance.test_verifiable_match) ... ok
+test_evil_example_not_match (test_scope_engine.TestExclusionsAndApex.test_evil_example_not_match) ... ok
+test_exclusion_wins (test_scope_engine.TestExclusionsAndApex.test_exclusion_wins) ... ok
+test_get_rejects_post (test_scope_engine.TestHttpMethodGate.test_get_rejects_post) ... ok
+test_missing_http_method_no_domain_bypass (test_scope_engine.TestHttpMethodGate.test_missing_http_method_no_domain_bypass) ... ok
+test_wildcard_http_method (test_scope_engine.TestHttpMethodGate.test_wildcard_http_method) ... ok
+test_host_ip_unverified (test_scope_engine.TestIdentity.test_host_ip_unverified) ... ok
+test_ip_literal_url_with_matching_ip (test_scope_engine.TestIdentity.test_ip_literal_url_with_matching_ip) ... ok
+test_url_port_443_explicit (test_scope_engine.TestIdentity.test_url_port_443_explicit) ... ok
+test_url_port_agree_default (test_scope_engine.TestIdentity.test_url_port_agree_default) ... ok
+test_url_port_mismatch (test_scope_engine.TestIdentity.test_url_port_mismatch) ... ok
+test_ambiguous_config_path (test_scope_engine.TestLoader.test_ambiguous_config_path) ... ok
+test_missing_time_windows_error (test_scope_engine.TestLoader.test_missing_time_windows_error) ... ok
+test_path_only_endpoint_error (test_scope_engine.TestLoader.test_path_only_endpoint_error) ... ok
+test_start_equals_end_error (test_scope_engine.TestLoader.test_start_equals_end_error) ... ok
+test_url_bound_port_conflict (test_scope_engine.TestLoader.test_url_bound_port_conflict) ... ok
+test_url_bound_protocol_conflict (test_scope_engine.TestLoader.test_url_bound_protocol_conflict) ... ok
+test_url_bound_valid (test_scope_engine.TestLoader.test_url_bound_valid) ... ok
+test_allow_not_in_required (test_scope_engine.TestMethodMatrix.test_allow_not_in_required) ... ok
+test_deny_wins (test_scope_engine.TestMethodMatrix.test_deny_wins) ... ok
+test_determinism (test_scope_engine.TestMethodMatrix.test_determinism) ... ok
+test_dot_and_slash (test_scope_engine.TestPathNormalization.test_dot_and_slash) ... ok
+test_double_encoding (test_scope_engine.TestPathNormalization.test_double_encoding) ... ok
+test_encoded_separators (test_scope_engine.TestPathNormalization.test_encoded_separators) ... ok
+test_root_ok (test_scope_engine.TestPathNormalization.test_root_ok) ... ok
+test_passive_recon_allow_with_get (test_scope_engine.TestPolicyVsHttpMethod.test_passive_recon_allow_with_get) ... ok
+test_required_for_uses_policy_method (test_scope_engine.TestPolicyVsHttpMethod.test_required_for_uses_policy_method) ... ok
+test_children_only (test_scope_engine.TestWildcards.test_children_only) ... ok
+test_endpoint_does_not_match_unrelated_host_path (test_scope_engine.TestWildcards.test_endpoint_does_not_match_unrelated_host_path)
+Endpoint bound to api.example.com must not authorize evil.example.com alone. ... ok
+
+----------------------------------------------------------------------
+Ran 194 tests in 30.110s
+
+OK

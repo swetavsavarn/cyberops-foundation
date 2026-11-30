@@ -1,0 +1,247 @@
+--- /Users/swetavsavarn/Library/Application Support/Cursor/AgentStores/cursor_agent_stores/d5683100-01fa-420e-a8aa-4423c56e8883/files/s1a-audit-package/sources/cyberops_foundation/execution/supervisor.py	2026-11-30 20:19:46
++++ /Users/swetavsavarn/VMs/cyberops-foundation/cyberops_foundation/execution/supervisor.py	2026-11-30 20:30:42
+@@ -16,6 +16,7 @@
+ import signal
+ import subprocess
+ import sys
++import time
+ from pathlib import Path
+ from typing import Any, Optional
+ 
+@@ -23,8 +24,106 @@
+ from .integrity import inspect_file, process_start_identity
+ from .spool import atomic_write_json, stamp
+ from .trust import TrustConfigError, validate_trusted_owner_writable_prefixes
++
++
++def _safe_child_pgid(pid: int) -> Optional[int]:
++    """
++    Return the child's process-group id only if it is safe to signal.
++
++    Refuses pgid <= 1 and the supervisor's own process group (never signal parent).
++    """
++    if pid <= 0:
++        return None
++    try:
++        pgid = int(os.getpgid(pid))
++    except (ProcessLookupError, PermissionError, OSError):
++        return None
++    if pgid <= 1:
++        return None
++    try:
++        self_pgid = int(os.getpgrp())
++    except OSError:
++        return None
++    if pgid == self_pgid:
++        return None
++    return pgid
++
++
++def _process_group_alive(pgid: int) -> bool:
++    """True if at least one process remains in the group (signal 0 probe)."""
++    try:
++        os.killpg(pgid, 0)
++        return True
++    except ProcessLookupError:
++        return False
++    except PermissionError:
++        # Group exists but we cannot signal it — treat as still present.
++        return True
++    except OSError:
++        return False
++
++
++def _signal_process_group(pgid: int, sig: int) -> None:
++    try:
++        os.killpg(pgid, sig)
++    except ProcessLookupError:
++        return
++    except PermissionError:
++        return
++    except OSError:
++        return
++
++
++def terminate_process_group(
++    pgid: Optional[int],
++    *,
++    grace_seconds: float = 2.0,
++    proc: Optional[subprocess.Popen] = None,
++) -> bool:
++    """
++    SIGTERM the process group, wait a bounded grace period, then SIGKILL the
++    group if any members remain — even when the direct child has already exited.
++
++    Returns True if the group appears empty afterward (or pgid was unset and
++    the direct child was killed best-effort).
++    """
++    if pgid is None:
++        if proc is not None and proc.poll() is None:
++            try:
++                proc.kill()
++            except Exception:
++                pass
++            try:
++                proc.wait(timeout=2)
++            except Exception:
++                pass
++        return True
++
++    # Re-validate: never escalate against our own group.
++    try:
++        if pgid == int(os.getpgrp()) or pgid <= 1:
++            return False
++    except OSError:
++        return False
++
++    _signal_process_group(pgid, signal.SIGTERM)
++    deadline = time.monotonic() + max(0.05, float(grace_seconds))
++    while time.monotonic() < deadline:
++        if not _process_group_alive(pgid):
++            return True
++        time.sleep(0.05)
+ 
++    if _process_group_alive(pgid):
++        _signal_process_group(pgid, signal.SIGKILL)
++        kill_deadline = time.monotonic() + 2.0
++        while time.monotonic() < kill_deadline:
++            if not _process_group_alive(pgid):
++                return True
++            time.sleep(0.05)
+ 
++    return not _process_group_alive(pgid)
++
++
+ def _emit(msg: dict[str, Any]) -> None:
+     sys.stdout.write(json.dumps(msg, sort_keys=True, separators=(",", ":")) + "\n")
+     sys.stdout.flush()
+@@ -231,6 +330,8 @@
+         "CYBEROPS_EXECUTION_ID": args.execution_id,
+     }
+ 
++    child_pgid: Optional[int] = None
++    process_group_cleared: Optional[bool] = None
+     try:
+         with open(stdout_path, "wb") as out_f, open(stderr_path, "wb") as err_f:
+             proc = subprocess.Popen(
+@@ -242,13 +343,14 @@
+                 stderr=subprocess.PIPE,
+                 start_new_session=True,
+             )
++            child_pgid = _safe_child_pgid(proc.pid)
+             child_start = process_start_identity(proc.pid)
+             atomic_write_json(
+                 spool / "child.json",
+                 {
+                     "execution_id": args.execution_id,
+                     "pid": proc.pid,
+-                    "pgid": os.getpgid(proc.pid) if proc.pid else None,
++                    "pgid": child_pgid,
+                     "process_start_identity": child_start,
+                     "executable_realpath": tool2.realpath,
+                     "executable_content_sha256": tool2.content_sha256,
+@@ -261,12 +363,14 @@
+             cancel_box = {"hit": False}
+ 
+             def _watch_cancel() -> None:
+-                while proc.poll() is None and not cancel_box["hit"]:
++                # SIGTERM only; main thread always escalates SIGKILL to the
++                # captured process group so descendants cannot outlive cancel.
++                while not cancel_box["hit"]:
+                     if cancel_marker.is_file():
+                         cancel_box["hit"] = True
+-                        try:
+-                            os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+-                        except Exception:
++                        if child_pgid is not None:
++                            _signal_process_group(child_pgid, signal.SIGTERM)
++                        else:
+                             try:
+                                 proc.terminate()
+                             except Exception:
+@@ -277,45 +381,61 @@
+                         continue
+                     if m.get("type") == "CANCEL" and m.get("run_token") == args.run_token:
+                         cancel_box["hit"] = True
+-                        try:
+-                            os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+-                        except Exception:
++                        if child_pgid is not None:
++                            _signal_process_group(child_pgid, signal.SIGTERM)
++                        else:
+                             try:
+                                 proc.terminate()
+                             except Exception:
+                                 pass
+                         return
+-                    # Reject out-of-order protocol noise after permit.
+                     if m.get("type") in ("READY", "SPAWN_PERMIT"):
+                         continue
+ 
+             watcher = threading.Thread(target=_watch_cancel, daemon=True)
+             watcher.start()
+ 
++            out_b: Optional[bytes] = None
++            err_b: Optional[bytes] = None
+             try:
+                 out_b, err_b = proc.communicate(timeout=args.timeout_seconds)
+             except subprocess.TimeoutExpired:
+                 timed_out = True
++                process_group_cleared = terminate_process_group(
++                    child_pgid, grace_seconds=2.0, proc=proc
++                )
+                 try:
+-                    os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+-                except Exception:
+-                    proc.terminate()
+-                try:
+                     out_b, err_b = proc.communicate(timeout=5)
+                 except subprocess.TimeoutExpired:
++                    process_group_cleared = terminate_process_group(
++                        child_pgid, grace_seconds=0.1, proc=proc
++                    )
+                     try:
+-                        os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
++                        out_b, err_b = proc.communicate(timeout=5)
+                     except Exception:
+-                        proc.kill()
+-                    out_b, err_b = proc.communicate()
+-            if cancel_box["hit"] and not timed_out:
++                        out_b, err_b = b"", b""
++
++            # Cancel may arrive after the direct child exits but while a
++            # descendant in the same process group is still alive.
++            if (cancel_box["hit"] or cancel_marker.is_file()) and not timed_out:
+                 cancelled = True
++                process_group_cleared = terminate_process_group(
++                    child_pgid, grace_seconds=2.0, proc=proc
++                )
+                 if proc.poll() is None:
+                     try:
+-                        os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
++                        more_out, more_err = proc.communicate(timeout=5)
++                        out_b = (out_b or b"") + (more_out or b"")
++                        err_b = (err_b or b"") + (more_err or b"")
+                     except Exception:
+-                        proc.kill()
+-                    out_b, err_b = proc.communicate(timeout=5)
++                        pass
++
++            # Final safety net for any remaining group members.
++            if child_pgid is not None and _process_group_alive(child_pgid):
++                process_group_cleared = terminate_process_group(
++                    child_pgid, grace_seconds=0.05, proc=proc
++                )
++
+             exit_code = proc.returncode
+ 
+             if out_b is not None:
+@@ -339,6 +459,8 @@
+         "exit_code": exit_code,
+         "timed_out": timed_out,
+         "cancelled": cancelled,
++        "process_group_cleared": process_group_cleared,
++        "child_pgid": child_pgid,
+         "stdout_truncated": out_trunc,
+         "stderr_truncated": err_trunc,
+         "stdout_sha256": sha256_hex(stdout_path.read_bytes())
