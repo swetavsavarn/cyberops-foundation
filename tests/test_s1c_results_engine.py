@@ -325,6 +325,85 @@ class IngestAndReport(unittest.TestCase):
         result = parse_nmap_xml_file(self.xml_path, execution_id="file-api")
         self.assertEqual(len(result.hosts), 2)
 
+    def test_nse_secret_like_element_keys_sanitized(self):
+        xml = b"""<?xml version="1.0" encoding="UTF-8"?>
+<nmaprun scanner="nmap" args="nmap -sT" start="1" startstr="t" version="7.94" xmloutputversion="1.05">
+  <host>
+    <status state="up" reason="syn-ack"/>
+    <address addr="10.0.0.9" addrtype="ipv4"/>
+    <ports>
+      <port protocol="tcp" portid="80">
+        <state state="open" reason="syn-ack"/>
+        <service name="http" conf="10"/>
+        <script id="http-cookie-flags" output="Cookie flags observed">
+          <elem key="cookie">sess=123</elem>
+          <elem key="authorization">Bearer x</elem>
+          <elem key="title">ok</elem>
+        </script>
+      </port>
+    </ports>
+  </host>
+  <runstats>
+    <finished time="2" timestr="t" summary="done" exit="success"/>
+    <hosts up="1" down="0" total="1"/>
+  </runstats>
+</nmaprun>
+"""
+        path = self.tmp / "secrets.xml"
+        path.write_bytes(xml)
+        result = self.engine.ingest_nmap_xml(
+            self.store,
+            execution_id="exec-secrets",
+            xml_path=path,
+            engagement_id="eng_s1c",
+        )
+        nse = [
+            f
+            for f in result.findings
+            if f.category == "nse_script" and f.subtype == "http-cookie-flags"
+        ]
+        self.assertEqual(len(nse), 1)
+        elements = nse[0].extra.get("script_elements") or {}
+        self.assertNotIn("cookie", elements)
+        self.assertNotIn("authorization", elements)
+        blob = str(elements)
+        self.assertNotIn("sess=123", blob)
+        self.assertNotIn("Bearer x", blob)
+        self.assertIn("[REDACTED]", blob)
+        self.assertEqual(elements.get("title"), "ok")
+
+    def test_rescan_skips_closed_findings_and_continues(self):
+        first = self.engine.ingest_nmap_xml(
+            self.store,
+            execution_id="exec-closed-1",
+            xml_path=self.xml_path,
+            engagement_id="eng_s1c",
+        )
+        open_ports = [
+            f
+            for f in first.findings
+            if f.category == "network_service" and f.subtype == "open_port"
+        ]
+        self.assertGreaterEqual(len(open_ports), 2)
+        closed = open_ports[0]
+        self.store.transition_finding(closed.finding_id, FindingStatus.REJECTED)
+
+        second = self.engine.ingest_nmap_xml(
+            self.store,
+            execution_id="exec-closed-2",
+            xml_path=self.xml_path,
+            engagement_id="eng_s1c",
+        )
+        self.assertGreaterEqual(second.skipped_closed_count, 1)
+        self.assertTrue(
+            any("skipped closed finding" in w for w in second.scan_result.warnings)
+        )
+        # Other open ports still deduplicate / ingest without aborting
+        self.assertGreater(second.deduplicated_count, 0)
+        still_rejected = self.store.get_finding(closed.finding_id)
+        self.assertIsNotNone(still_rejected)
+        self.assertEqual(still_rejected.status, FindingStatus.REJECTED)
+
 
 if __name__ == "__main__":
     unittest.main()

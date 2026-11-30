@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Optional, Union
+from typing import Any, Optional, Union
 
 from ..schema import (
     EvidenceKind,
@@ -12,6 +12,7 @@ from ..schema import (
     Finding,
     FindingStatus,
     RelatedEntity,
+    _SECRET_KEY_RE,
     create_finding,
 )
 from ..store import FoundationStore
@@ -25,6 +26,33 @@ class IngestionResult:
     evidence_meta: EvidenceMeta
     findings: list[Finding] = field(default_factory=list)
     deduplicated_count: int = 0
+    skipped_closed_count: int = 0
+
+
+def _sanitize_script_elements(obj: Any, *, _counter: Optional[list[int]] = None) -> Any:
+    """
+    Recursively sanitize NSE <elem>/<table> trees before storing in Finding.extra.
+
+    Secret-like keys (schema._SECRET_KEY_RE) are renamed to redacted_attr_<n>
+    and values replaced with "[REDACTED]" so Finding.validate() does not reject
+    and raw secret material is not persisted in findings.
+    """
+    if _counter is None:
+        _counter = [0]
+    if isinstance(obj, dict):
+        out: dict[str, Any] = {}
+        for key, value in obj.items():
+            key_s = str(key)
+            if _SECRET_KEY_RE.search(key_s):
+                safe_key = f"redacted_attr_{_counter[0]}"
+                _counter[0] += 1
+                out[safe_key] = "[REDACTED]"
+            else:
+                out[key_s] = _sanitize_script_elements(value, _counter=_counter)
+        return out
+    if isinstance(obj, list):
+        return [_sanitize_script_elements(item, _counter=_counter) for item in obj]
+    return obj
 
 
 def _host_asset(host: HostRecord) -> str:
@@ -186,7 +214,7 @@ def _script_finding(
         **base_extra,
         "script_id": script.script_id,
         "script_scope": script.scope,
-        "script_elements": script.elements,
+        "script_elements": _sanitize_script_elements(script.elements),
         "engagement_id": engagement_id,
     }
     if vulnerable:
@@ -242,6 +270,7 @@ class ResultsEngine:
 
         findings: list[Finding] = []
         deduplicated = 0
+        skipped_closed = 0
         for host in scan.hosts:
             for finding in _findings_for_host(
                 host,
@@ -258,7 +287,18 @@ class ResultsEngine:
                         f"refusing non-observed ingest status={finding.status.value}"
                     )
                 original_id = finding.finding_id
-                upserted = store.upsert_finding(finding)
+                try:
+                    upserted = store.upsert_finding(finding)
+                except ValueError as exc:
+                    if "refusing merge into closed finding" in str(exc):
+                        skipped_closed += 1
+                        scan.warnings.append(
+                            "skipped closed finding merge "
+                            f"canonical_key={finding.canonical_key} "
+                            f"asset={finding.asset} location={finding.location}: {exc}"
+                        )
+                        continue
+                    raise
                 if (
                     finding.status == FindingStatus.DUPLICATE
                     or upserted.finding_id != original_id
@@ -276,6 +316,7 @@ class ResultsEngine:
                 "hosts_count": len(scan.hosts),
                 "findings_count": len(findings),
                 "deduplicated_count": deduplicated,
+                "skipped_closed_count": skipped_closed,
                 "incomplete_scan": scan.incomplete_scan,
                 "engagement_id": engagement_id,
             },
@@ -285,4 +326,5 @@ class ResultsEngine:
             evidence_meta=meta,
             findings=findings,
             deduplicated_count=deduplicated,
+            skipped_closed_count=skipped_closed,
         )
