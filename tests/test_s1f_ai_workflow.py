@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import textwrap
@@ -15,6 +16,12 @@ from cyberops_foundation.execution.intent import ExecutionConfig
 from cyberops_foundation.execution.kali import KaliExecutionCoordinator, KaliSshConfig
 from cyberops_foundation.execution.router import ExecutionRouter
 from cyberops_foundation.execution.trust import validate_trusted_owner_writable_prefixes
+from cyberops_foundation.mcp.protocol import (
+    INVALID_REQUEST,
+    JsonRpcError,
+    parse_line,
+    parse_response_line,
+)
 from cyberops_foundation.mcp.schemas import FORBIDDEN_TOOL_NAMES
 from cyberops_foundation.mcp.server import FoundationMcpServer
 from cyberops_foundation.scope_loader import load_scope_dict
@@ -415,6 +422,119 @@ class ForbiddenToolsAbsent(WorkflowCase):
         names = {t["name"] for t in tools}
         for bad in FORBIDDEN_TOOL_NAMES:
             self.assertNotIn(bad, names)
+
+
+class ProtocolResponseParsing(unittest.TestCase):
+    def test_parse_response_line_accepts_result_rejects_request_shape(self):
+        ok = parse_response_line(
+            b'{"jsonrpc":"2.0","id":1,"result":{"ok":true}}\n'
+        )
+        self.assertEqual(ok["result"], {"ok": True})
+        err = parse_response_line(
+            b'{"jsonrpc":"2.0","id":2,"error":{"code":-32600,"message":"x"}}\n'
+        )
+        self.assertEqual(err["error"]["code"], -32600)
+        with self.assertRaises(JsonRpcError) as ctx:
+            parse_response_line(b'{"jsonrpc":"2.0","id":3,"method":"ping","params":{}}\n')
+        self.assertEqual(ctx.exception.code, INVALID_REQUEST)
+        # Requests still require method
+        with self.assertRaises(JsonRpcError):
+            parse_line(b'{"jsonrpc":"2.0","id":1,"result":{}}\n')
+
+
+class StdioSubprocessClient(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="s1f-stdio-"))
+        self.auth = "s1f-stdio-auth-token"
+        self.proc: subprocess.Popen[bytes] | None = None
+        self.client: McpJsonRpcClient | None = None
+
+        # Prepare store then release exclusive lock so the MCP child can open it.
+        store = FoundationStore(self.tmp)
+        store.initialize_keys()
+        cfg = load_scope_dict(_scope())
+        cid = store.save_scope_draft(cfg)
+        store.activate_scope_config(cid)
+        store.close()
+
+        stub = self.tmp / "nmap-stub"
+        _write_nmap_stub(stub, _MIN_NMAP_XML)
+        python = Path(sys.executable)
+        if not python.is_absolute():
+            python = python.resolve()
+        exec_cfg = {
+            "python_executable": str(python),
+            "tool_executables": {"nmap": str(Path(os.path.realpath(stub)))},
+            "trusted_python_paths": [str(python)],
+            "trusted_owner_writable_prefixes": _trusted_for(self.tmp, python),
+            "auth_token": self.auth,
+        }
+        self.config_path = self.tmp / "exec_config.json"
+        self.config_path.write_text(
+            json.dumps(exec_cfg, indent=2) + "\n", encoding="utf-8"
+        )
+
+        env = os.environ.copy()
+        env["PYTHONPATH"] = str(Path(__file__).resolve().parents[1]) + (
+            os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else ""
+        )
+        self.proc = subprocess.Popen(
+            [
+                str(python),
+                "-m",
+                "cyberops_foundation.mcp",
+                "--store-root",
+                str(self.tmp),
+                "--config-json",
+                str(self.config_path),
+                "--auth-token",
+                self.auth,
+            ],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            env=env,
+        )
+        self.client = McpJsonRpcClient(process=self.proc, auth_token=self.auth)
+
+    def tearDown(self):
+        if self.client is not None:
+            try:
+                self.client.close()
+            except Exception:
+                pass
+        if self.proc is not None:
+            if self.proc.poll() is None:
+                try:
+                    self.proc.kill()
+                    self.proc.wait(timeout=5)
+                except Exception:
+                    pass
+            for stream in (self.proc.stdin, self.proc.stdout, self.proc.stderr):
+                if stream is not None:
+                    try:
+                        stream.close()
+                    except OSError:
+                        pass
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_stdio_subprocess_client_roundtrip(self):
+        assert self.client is not None
+        assert self.proc is not None
+        init = self.client.initialize()
+        self.assertEqual(init["serverInfo"]["name"], "cyberops-foundation-mcp")
+
+        tools = self.client.tools_list()
+        names = {t["name"] for t in tools if isinstance(t, dict)}
+        self.assertIn("findings_list", names)
+        for bad in FORBIDDEN_TOOL_NAMES:
+            self.assertNotIn(bad, names)
+
+        findings = self.client.call_tool("findings_list", {})
+        self.assertTrue(findings.get("ok"))
+        self.assertIn("findings", findings)
+        self.assertEqual(findings.get("count"), 0)
+        self.assertEqual(self.proc.poll(), None)  # still running
 
 
 if __name__ == "__main__":

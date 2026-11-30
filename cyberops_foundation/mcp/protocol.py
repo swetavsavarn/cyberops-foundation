@@ -68,8 +68,8 @@ def encode_line(obj: dict[str, Any]) -> bytes:
     return raw + b"\n"
 
 
-def parse_line(raw_line: bytes | str) -> dict[str, Any]:
-    """Parse one JSON-RPC line. Enforces max size; raises JsonRpcError on failure."""
+def _decode_jsonrpc_object(raw_line: bytes | str) -> dict[str, Any]:
+    """Shared size / UTF-8 / JSON-object decode for request and response lines."""
     if isinstance(raw_line, str):
         data = raw_line.encode("utf-8")
     else:
@@ -92,9 +92,17 @@ def parse_line(raw_line: bytes | str) -> dict[str, Any]:
     except json.JSONDecodeError as exc:
         raise JsonRpcError(PARSE_ERROR, f"Parse error: {exc}") from exc
     if not isinstance(obj, dict):
-        raise JsonRpcError(INVALID_REQUEST, "JSON-RPC request must be an object")
+        raise JsonRpcError(INVALID_REQUEST, "JSON-RPC message must be an object")
     if obj.get("jsonrpc") != "2.0":
-        raise JsonRpcError(INVALID_REQUEST, "jsonrpc must be '2.0'", request_id=obj.get("id"))
+        raise JsonRpcError(
+            INVALID_REQUEST, "jsonrpc must be '2.0'", request_id=obj.get("id")
+        )
+    return obj
+
+
+def parse_line(raw_line: bytes | str) -> dict[str, Any]:
+    """Parse one JSON-RPC *request* line. Enforces max size; raises JsonRpcError."""
+    obj = _decode_jsonrpc_object(raw_line)
     if "method" not in obj or not isinstance(obj.get("method"), str) or not obj["method"]:
         raise JsonRpcError(INVALID_REQUEST, "method required", request_id=obj.get("id"))
     params = obj.get("params", {})
@@ -107,6 +115,31 @@ def parse_line(raw_line: bytes | str) -> dict[str, Any]:
             request_id=obj.get("id"),
         )
     obj["params"] = params
+    return obj
+
+
+def parse_response_line(raw_line: bytes | str) -> dict[str, Any]:
+    """
+    Parse one JSON-RPC *response* line from a server.
+
+    Validates size, UTF-8, JSON object, jsonrpc=2.0, and presence of result or error.
+    Does NOT require ``method`` (unlike parse_line for requests).
+    """
+    obj = _decode_jsonrpc_object(raw_line)
+    has_result = "result" in obj
+    has_error = "error" in obj
+    if not has_result and not has_error:
+        raise JsonRpcError(
+            INVALID_REQUEST,
+            "JSON-RPC response requires result or error",
+            request_id=obj.get("id"),
+        )
+    if has_error and not isinstance(obj.get("error"), dict):
+        raise JsonRpcError(
+            INVALID_REQUEST,
+            "JSON-RPC error must be an object",
+            request_id=obj.get("id"),
+        )
     return obj
 
 

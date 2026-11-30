@@ -10,7 +10,12 @@ from typing import TYPE_CHECKING, Any, Optional
 if TYPE_CHECKING:  # pragma: no cover
     from ..mcp.server import FoundationMcpServer
 
-from ..mcp.protocol import MCP_PROTOCOL_VERSION, encode_line, parse_line
+from ..mcp.protocol import (
+    MCP_PROTOCOL_VERSION,
+    JsonRpcError,
+    encode_line,
+    parse_response_line,
+)
 
 
 class McpClientError(RuntimeError):
@@ -120,7 +125,12 @@ class McpJsonRpcClient:
         raw = self._proc.stdout.readline()
         if not raw:
             raise McpClientError("MCP subprocess closed stdout")
-        return parse_line(raw)
+        try:
+            return parse_response_line(raw)
+        except JsonRpcError as exc:
+            raise McpClientError(
+                f"invalid JSON-RPC response: {exc.message} (code={exc.code})"
+            ) from exc
 
     def initialize(self) -> dict[str, Any]:
         return self.request(
