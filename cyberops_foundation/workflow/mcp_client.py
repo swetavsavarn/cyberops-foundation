@@ -11,10 +11,12 @@ if TYPE_CHECKING:  # pragma: no cover
     from ..mcp.server import FoundationMcpServer
 
 from ..mcp.protocol import (
+    MAX_JSONRPC_LINE_BYTES,
     MCP_PROTOCOL_VERSION,
     JsonRpcError,
     encode_line,
     parse_response_line,
+    read_bounded_stdio_line,
 )
 
 
@@ -122,9 +124,15 @@ class McpJsonRpcClient:
         line = encode_line(req)
         self._proc.stdin.write(line)
         self._proc.stdin.flush()
-        raw = self._proc.stdout.readline()
-        if not raw:
+        raw, exceeded = read_bounded_stdio_line(
+            self._proc.stdout, max_bytes=MAX_JSONRPC_LINE_BYTES
+        )
+        if raw is None:
             raise McpClientError("MCP subprocess closed stdout")
+        if exceeded:
+            raise McpClientError(
+                f"JSON-RPC response line exceeds max size ({MAX_JSONRPC_LINE_BYTES} bytes)"
+            )
         try:
             return parse_response_line(raw)
         except JsonRpcError as exc:

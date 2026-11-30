@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from typing import Any, Optional
+from typing import Any, BinaryIO, Optional, Tuple
 
 MCP_PROTOCOL_VERSION = "2024-11-05"
 MAX_JSONRPC_LINE_BYTES = 1_048_576  # 1 MiB
@@ -66,6 +66,48 @@ def make_error(
 def encode_line(obj: dict[str, Any]) -> bytes:
     raw = json.dumps(obj, ensure_ascii=True, separators=(",", ":")).encode("utf-8")
     return raw + b"\n"
+
+
+def read_bounded_stdio_line(
+    stream: BinaryIO,
+    *,
+    max_bytes: int = MAX_JSONRPC_LINE_BYTES,
+) -> Tuple[Optional[bytes], bool]:
+    """
+    Read one stdio line with a hard byte cap (fail-closed against OOM).
+
+    Returns ``(line, exceeded)``:
+      - ``(None, False)`` on clean EOF with no buffered bytes
+      - ``(bytes, False)`` for a normal line (includes trailing ``\\n`` when present)
+      - ``(b"", True)`` when the line exceeded ``max_bytes`` — remaining bytes until
+        ``\\n``/EOF are drained and discarded so the stream stays synchronized
+
+    Cap check uses ``max_bytes + 1`` observation: as soon as ``len(buf) > max_bytes``,
+    the line is treated as oversized.
+    """
+    if max_bytes < 1:
+        raise ValueError("max_bytes must be >= 1")
+    buf = bytearray()
+    exceeded = False
+    while True:
+        chunk = stream.read(1)
+        if not chunk:
+            if not buf and not exceeded:
+                return None, False
+            if exceeded:
+                return b"", True
+            return bytes(buf), False
+        if exceeded:
+            if chunk == b"\n":
+                return b"", True
+            continue
+        buf.extend(chunk)
+        if chunk == b"\n":
+            return bytes(buf), False
+        if len(buf) > max_bytes:
+            # Drop buffered content immediately — do not retain oversized payload.
+            buf.clear()
+            exceeded = True
 
 
 def _decode_jsonrpc_object(raw_line: bytes | str) -> dict[str, Any]:

@@ -27,6 +27,8 @@ from .protocol import (
     AUTHZ_DENIED,
     INTERNAL_ERROR,
     INVALID_PARAMS,
+    INVALID_REQUEST,
+    MAX_JSONRPC_LINE_BYTES,
     METHOD_NOT_FOUND,
     MCP_PROTOCOL_VERSION,
     NOT_FOUND,
@@ -37,6 +39,7 @@ from .protocol import (
     make_error,
     make_result,
     parse_line,
+    read_bounded_stdio_line,
     redact_secrets_in_obj,
     tool_call_result,
 )
@@ -130,9 +133,21 @@ class FoundationMcpServer:
             out_stream = out_stream.buffer  # type: ignore[assignment]
 
         while True:
-            line = in_stream.readline()
-            if not line:
+            line, exceeded = read_bounded_stdio_line(
+                in_stream, max_bytes=MAX_JSONRPC_LINE_BYTES
+            )
+            if line is None:
                 break
+            if exceeded:
+                # Fail closed: refuse oversized line, keep loop healthy, no OOM.
+                response = make_error(
+                    None,
+                    INVALID_REQUEST,
+                    f"JSON-RPC line exceeds max size ({MAX_JSONRPC_LINE_BYTES} bytes)",
+                )
+                out_stream.write(encode_line(response))
+                out_stream.flush()
+                continue
             response = self.handle_raw_line(line)
             if response is None:
                 continue  # notification
