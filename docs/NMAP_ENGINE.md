@@ -8,6 +8,8 @@ Typed, deterministic host-local Nmap adapter (`NmapHostAdapter` **2.0.0**).
 - No pre-authorization subprocess probes (`nmap --version`, etc.).
 - `additional_args` and unknown keys are rejected.
 - NSE values cannot contain `/`, `\`, `..`, whitespace, or shell metacharacters.
+- Safe NSE prefix wildcards (`http-*`, `ssl-*`, `smb-*`) are allowed; bare `*` is rejected.
+- `intent.policy_method` must be strong enough for computed `risk_tier` (no passive_recon smuggling for active/exploit scans).
 - User-supplied output/input paths (`-oN`, `-iL`, `--datadir`, …) are not accepted.
 - XML file mode writes only `-oX nmap.xml` relative to the supervisor confined `work/` directory.
 - Owner scope authorization, approvals, and rate limits remain authoritative (adapter never bypasses them).
@@ -36,9 +38,9 @@ Profiles expand deterministically; explicit typed fields override profile defaul
 | `passive` | `-sn` only |
 | `active_safe` | `-sT`, `-sV`, safe/default NSE |
 | `active_intrusive` | SYN/UDP/OS, vuln/brute/intrusive NSE, `-f` / source-port / data-length |
-| `exploitation` | `exploit` / `dos` NSE categories |
+| `exploitation` | `exploit` / `dos` NSE categories (incl. `exploit*` / `dos*` wildcards) |
 
-`risk_tier`, `requires_privileges`, `output_mode`, and `profile` are bound into `args_canonical` for digests and audit.
+`risk_tier`, `requires_privileges`, `output_mode`, and `profile` are bound into `args_canonical` for digests and audit. `vuln*` / `brute*` / `intrusive*` wildcards classify as `active_intrusive`.
 
 ## Output modes
 

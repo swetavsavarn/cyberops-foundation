@@ -7,7 +7,12 @@ from urllib.parse import urlparse
 
 from ..adapter_base import BuiltInvocation
 from ..intent import ExecutionIntent
-from .nmap_schema import NmapSchemaError, parse_nmap_args, validate_hostname
+from .nmap_schema import (
+    NmapSchemaError,
+    assert_policy_method_allows_risk_tier,
+    parse_nmap_args,
+    validate_hostname,
+)
 
 
 class NmapHostAdapter:
@@ -23,7 +28,8 @@ class NmapHostAdapter:
         if not target:
             raise ValueError("nmap requires target hostname, ip/CIDR, or url host")
         try:
-            parse_nmap_args(dict(intent.args or {}), target=target, ipv6=_ipv6)
+            cfg = parse_nmap_args(dict(intent.args or {}), target=target, ipv6=_ipv6)
+            assert_policy_method_allows_risk_tier(intent.policy_method, cfg.risk_tier)
         except NmapSchemaError as exc:
             raise ValueError(str(exc)) from exc
 
@@ -38,6 +44,7 @@ class NmapHostAdapter:
         target, ipv6 = self._resolve_target(intent)
         try:
             cfg = parse_nmap_args(dict(intent.args or {}), target=target, ipv6=ipv6)
+            assert_policy_method_allows_risk_tier(intent.policy_method, cfg.risk_tier)
         except NmapSchemaError as exc:
             raise ValueError(str(exc)) from exc
         argv = cfg.build_argv(executable_abs)

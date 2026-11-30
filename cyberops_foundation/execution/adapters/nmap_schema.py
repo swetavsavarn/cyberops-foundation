@@ -29,11 +29,14 @@ TIMING_TEMPLATES = frozenset({f"T{i}" for i in range(6)})
 OUTPUT_MODES = frozenset({"xml_file", "xml_stdout", "normal"})
 DNS_MODES = frozenset({"default", "never", "always"})
 
-# NSE: names/categories only — no paths, no metacharacters.
-_NSE_TOKEN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$")
+# NSE: names/categories / safe prefix wildcards (e.g. http-*) — no paths/metas.
+# Optional single trailing '*' only; bare '*' rejected.
+_NSE_TOKEN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,126}\*?$")
 _NSE_INTRUSIVE = frozenset(
     {"vuln", "brute", "exploit", "intrusive", "dos", "malware"}
 )
+_NSE_INTRUSIVE_PREFIXES = ("vuln", "brute", "intrusive", "malware")
+_NSE_EXPLOIT_PREFIXES = ("exploit", "dos")
 _NSE_SAFEISH = frozenset(
     {"safe", "default", "discovery", "version", "auth", "external", "broadcast"}
 )
@@ -439,6 +442,11 @@ def _validate_port_spec(spec: str, name: str) -> str:
     return spec
 
 
+def _nse_base_token(script: str) -> str:
+    """Strip a single trailing wildcard marker for classification."""
+    return script[:-1] if script.endswith("*") else script
+
+
 def _validate_nse_scripts(scripts: Any) -> tuple[str, ...]:
     if scripts is None:
         return ()
@@ -446,10 +454,15 @@ def _validate_nse_scripts(scripts: Any) -> tuple[str, ...]:
         raise NmapSchemaError("scripts must be list[str]")
     out: list[str] = []
     for s in scripts:
+        if s == "*":
+            raise NmapSchemaError("bare NSE wildcard '*' rejected")
         if "/" in s or "\\" in s or ".." in s or _SHELL_META.search(s):
             raise NmapSchemaError(f"NSE script path/metachar rejected: {s!r}")
         if not _NSE_TOKEN.fullmatch(s):
             raise NmapSchemaError(f"invalid NSE script/category token: {s!r}")
+        # Reject '*' anywhere except a single trailing wildcard.
+        if "*" in s[:-1]:
+            raise NmapSchemaError(f"invalid NSE wildcard placement: {s!r}")
         out.append(s)
     return tuple(sorted(set(out)))
 
@@ -551,13 +564,31 @@ def _resolve_scan_types(merged: dict[str, Any]) -> tuple[str, ...]:
     return tuple(ordered)
 
 
+def _scripts_exploitation(scripts: set[str]) -> bool:
+    for s in scripts:
+        base = _nse_base_token(s)
+        if any(base == p or base.startswith(p) for p in _NSE_EXPLOIT_PREFIXES):
+            return True
+        if base.endswith("-exploit") or s.endswith("-exploit"):
+            return True
+    return False
+
+
+def _scripts_intrusive(scripts: set[str]) -> bool:
+    for s in scripts:
+        base = _nse_base_token(s)
+        if base in _NSE_INTRUSIVE:
+            return True
+        if any(base.startswith(p) for p in _NSE_INTRUSIVE_PREFIXES):
+            return True
+    return False
+
+
 def compute_risk_tier(cfg_partial: dict[str, Any], scan_types: tuple[str, ...]) -> str:
     scripts = set(cfg_partial.get("scripts") or ())
-    if scripts & {"exploit", "dos"} or any(
-        s.startswith("exploit") or s.endswith("-exploit") for s in scripts
-    ):
+    if _scripts_exploitation(scripts):
         return RiskTier.EXPLOITATION.value
-    if scripts & _NSE_INTRUSIVE:
+    if _scripts_intrusive(scripts):
         return RiskTier.ACTIVE_INTRUSIVE.value
     if cfg_partial.get("fragment_packets") or cfg_partial.get("source_port") is not None:
         return RiskTier.ACTIVE_INTRUSIVE.value
@@ -577,6 +608,35 @@ def compute_risk_tier(cfg_partial: dict[str, Any], scan_types: tuple[str, ...]) 
     if scan_types == (DISCOVERY_SCAN_TYPE,):
         return RiskTier.PASSIVE.value
     return RiskTier.ACTIVE_SAFE.value
+
+
+def assert_policy_method_allows_risk_tier(policy_method: str, risk_tier: str) -> None:
+    """
+    Prevent policy-method smuggling: intent.policy_method must be strong enough
+    for the computed scan risk_tier.
+    """
+    method = str(policy_method or "").strip()
+    tier = str(risk_tier or "").strip()
+    if tier == RiskTier.EXPLOITATION.value:
+        if method != "exploitation":
+            raise NmapSchemaError(
+                f"risk_tier=exploitation requires policy_method='exploitation' "
+                f"(got {method!r})"
+            )
+        return
+    if tier in (
+        RiskTier.ACTIVE_SAFE.value,
+        RiskTier.ACTIVE_INTRUSIVE.value,
+    ):
+        if method == "passive_recon":
+            raise NmapSchemaError(
+                f"risk_tier={tier} cannot use policy_method='passive_recon'"
+            )
+        return
+    # passive: passive_recon and stronger methods are allowed
+    if tier == RiskTier.PASSIVE.value:
+        return
+    raise NmapSchemaError(f"unknown risk_tier {tier!r}")
 
 
 def compute_requires_privileges(scan_types: tuple[str, ...], cfg: dict[str, Any]) -> bool:

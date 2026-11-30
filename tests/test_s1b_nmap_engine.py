@@ -14,8 +14,10 @@ from cyberops_foundation.execution.adapters.nmap_host import NmapHostAdapter
 from cyberops_foundation.execution.adapters.nmap_schema import (
     NMAP_PROFILES,
     NmapSchemaError,
+    assert_policy_method_allows_risk_tier,
     parse_nmap_args,
 )
+from cyberops_foundation.execution.redact import SecretArgumentError
 from cyberops_foundation.execution.digest import invocation_digest
 from cyberops_foundation.execution.intent import (
     CaptureLimits,
@@ -51,7 +53,7 @@ def _scope(**over):
         },
         "rate_limits": {},
         "time_windows": [],
-        "approval_requirements": {"required_for": ["active_web_scanning"]},
+        "approval_requirements": {"required_for": []},
     }
     base.update(over)
     return base
@@ -304,13 +306,98 @@ class SchemaUnit(unittest.TestCase):
         )
         self.assertEqual(cfg.risk_tier, "exploitation")
 
+    def test_nse_wildcard_accept_and_reject(self):
+        cfg = parse_nmap_args(
+            {
+                "scan_type": "-sT",
+                "ports": "80",
+                "scripts": ["http-*", "ssl-*", "smb-*"],
+                "skip_discovery": True,
+            },
+            target="127.0.0.1",
+            ipv6=False,
+        )
+        self.assertEqual(cfg.risk_tier, "active_safe")
+        argv = cfg.build_argv("/bin/nmap")
+        script_idx = argv.index("--script")
+        self.assertIn("http-*", argv[script_idx + 1])
+        self.assertIn("ssl-*", argv[script_idx + 1])
+
+        with self.assertRaises(NmapSchemaError):
+            parse_nmap_args(
+                {
+                    "scan_type": "-sT",
+                    "ports": "80",
+                    "scripts": ["*"],
+                    "skip_discovery": True,
+                },
+                target="127.0.0.1",
+                ipv6=False,
+            )
+        with self.assertRaises(NmapSchemaError):
+            parse_nmap_args(
+                {
+                    "scan_type": "-sT",
+                    "ports": "80",
+                    "scripts": ["../http-*"],
+                    "skip_discovery": True,
+                },
+                target="127.0.0.1",
+                ipv6=False,
+            )
+
+    def test_nse_wildcard_risk_classification(self):
+        exploit_cfg = parse_nmap_args(
+            {
+                "scan_type": "-sT",
+                "ports": "80",
+                "scripts": ["exploit*"],
+                "skip_discovery": True,
+            },
+            target="127.0.0.1",
+            ipv6=False,
+        )
+        self.assertEqual(exploit_cfg.risk_tier, "exploitation")
+        dos_cfg = parse_nmap_args(
+            {
+                "scan_type": "-sT",
+                "ports": "80",
+                "scripts": ["dos*"],
+                "skip_discovery": True,
+            },
+            target="127.0.0.1",
+            ipv6=False,
+        )
+        self.assertEqual(dos_cfg.risk_tier, "exploitation")
+        for wild in ("vuln*", "brute*", "intrusive*"):
+            cfg = parse_nmap_args(
+                {
+                    "scan_type": "-sT",
+                    "ports": "80",
+                    "scripts": [wild],
+                    "skip_discovery": True,
+                },
+                target="127.0.0.1",
+                ipv6=False,
+            )
+            self.assertEqual(cfg.risk_tier, "active_intrusive", wild)
+
+    def test_policy_method_vs_risk_tier_helper(self):
+        with self.assertRaises(NmapSchemaError):
+            assert_policy_method_allows_risk_tier("passive_recon", "active_safe")
+        with self.assertRaises(NmapSchemaError):
+            assert_policy_method_allows_risk_tier("active_web_scanning", "exploitation")
+        assert_policy_method_allows_risk_tier("exploitation", "exploitation")
+        assert_policy_method_allows_risk_tier("passive_recon", "passive")
+        assert_policy_method_allows_risk_tier("active_web_scanning", "active_safe")
+
 
 class AdapterUnit(unittest.TestCase):
     def setUp(self):
         self.adapter = NmapHostAdapter()
         self.assertEqual(self.adapter.adapter_version, "2.0.0")
 
-    def _intent(self, args, **target_kw) -> ExecutionIntent:
+    def _intent(self, args, policy_method: str = "passive_recon", **target_kw) -> ExecutionIntent:
         defaults = dict(
             hostname=None,
             ip="127.0.0.1",
@@ -322,7 +409,7 @@ class AdapterUnit(unittest.TestCase):
             engagement_id="eng_s1b",
             client_request_id="x",
             tool_id="nmap",
-            policy_method="passive_recon",
+            policy_method=policy_method,
             target=TargetRef(**defaults),
             args=args,
         )
@@ -356,6 +443,80 @@ class AdapterUnit(unittest.TestCase):
         with self.assertRaises(Exception):
             self.adapter.validate(
                 self._intent({"scan_type": "-sn"}, ip="-oN")
+            )
+
+    def test_reject_active_scans_under_passive_recon(self):
+        for args in (
+            {"scan_type": "-sT", "ports": "80", "skip_discovery": True},
+            {"scan_type": "-sS", "ports": "80", "skip_discovery": True},
+            {
+                "scan_type": "-sT",
+                "ports": "80",
+                "skip_discovery": True,
+                "service_version": True,
+            },
+        ):
+            with self.assertRaises(ValueError) as ctx:
+                self.adapter.validate(self._intent(args, policy_method="passive_recon"))
+            self.assertIn("passive_recon", str(ctx.exception))
+
+    def test_reject_exploit_scripts_under_weak_policy(self):
+        args = {
+            "scan_type": "-sT",
+            "ports": "80",
+            "scripts": ["exploit"],
+            "skip_discovery": True,
+        }
+        for method in ("passive_recon", "active_web_scanning"):
+            with self.assertRaises(ValueError) as ctx:
+                self.adapter.validate(self._intent(args, policy_method=method))
+            self.assertIn("exploitation", str(ctx.exception))
+
+    def test_accept_safe_nse_wildcards_under_active_policy(self):
+        built = self.adapter.build(
+            self._intent(
+                {
+                    "scan_type": "-sT",
+                    "ports": "80,443",
+                    "scripts": ["http-*", "ssl-*"],
+                    "skip_discovery": True,
+                },
+                policy_method="active_web_scanning",
+            ),
+            "/bin/nmap",
+        )
+        joined = " ".join(built.argv)
+        self.assertIn("http-*", joined)
+        self.assertIn("ssl-*", joined)
+
+    def test_reject_bare_and_path_wildcards(self):
+        for scripts in (["*"], ["../http-*"]):
+            with self.assertRaises(ValueError):
+                self.adapter.validate(
+                    self._intent(
+                        {
+                            "scan_type": "-sT",
+                            "ports": "80",
+                            "scripts": scripts,
+                            "skip_discovery": True,
+                        },
+                        policy_method="active_web_scanning",
+                    )
+                )
+
+    def test_reject_secrets_in_script_args(self):
+        with self.assertRaises(SecretArgumentError):
+            self.adapter.validate(
+                self._intent(
+                    {
+                        "scan_type": "-sT",
+                        "ports": "80",
+                        "scripts": ["http-title"],
+                        "script_args": {"password": "secret"},
+                        "skip_discovery": True,
+                    },
+                    policy_method="active_web_scanning",
+                )
             )
 
 
@@ -406,7 +567,7 @@ class RouterXmlArtifact(unittest.TestCase):
             engagement_id="eng_s1b",
             client_request_id="xml-1",
             tool_id="nmap",
-            policy_method="passive_recon",
+            policy_method="active_web_scanning",
             target=TargetRef(ip="127.0.0.1", transport="non_http"),
             args={
                 "scan_type": "-sT",
