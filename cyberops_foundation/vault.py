@@ -209,21 +209,61 @@ class EvidenceVault:
         metadata: Optional[dict[str, Any]] = None,
         copy: bool = True,
     ) -> EvidenceMeta:
-        """Ingest an existing file into the vault (copy by default; preserves original source)."""
+        """
+        Ingest an existing file into the vault (copy by default; preserves original source).
+
+        Streams the source in 1 MiB chunks into a temp object while hashing —
+        never loads the whole file into RAM (Amazon-scale safety).
+        """
         src = Path(source_path)
-        data = src.read_bytes()
-        meta = dict(metadata or {})
-        meta["original_filename"] = src.name
+        if not src.is_file():
+            raise FileNotFoundError(f"evidence source not found: {src}")
         if not copy:
             raise ValueError("copy=False is unsupported; vault always preserves its own copy")
-        return self.store_bytes(
-            data,
+        meta_dict = dict(metadata or {})
+        _assert_no_secrets(meta_dict, "evidence.metadata")
+        meta_dict["original_filename"] = src.name
+
+        chunk_size = 1024 * 1024
+        digest_hasher = hashlib.sha256()
+        fd, tmp_name = tempfile.mkstemp(dir=self.tmp)
+        try:
+            with os.fdopen(fd, "wb") as tmp, src.open("rb") as inf:
+                while True:
+                    chunk = inf.read(chunk_size)
+                    if not chunk:
+                        break
+                    digest_hasher.update(chunk)
+                    tmp.write(chunk)
+                tmp.flush()
+                os.fsync(tmp.fileno())
+            digest = digest_hasher.hexdigest()
+            dest = self.object_path_for_hash(digest)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            if not dest.exists():
+                os.replace(tmp_name, dest)
+                os.chmod(dest, 0o600)
+                tmp_name = ""  # ownership transferred
+            else:
+                existing = self.sha256_file(dest)
+                if existing != digest:
+                    raise RuntimeError(f"hash collision or corruption at {dest}")
+        finally:
+            if tmp_name and os.path.exists(tmp_name):
+                os.unlink(tmp_name)
+
+        rel = str(dest.relative_to(self.root))
+        return EvidenceMeta(
+            evidence_id=new_id("ev"),
             kind=kind,
             source_tool=source_tool,
+            collected_at=utc_now(),
+            sha256=digest,
+            relative_path=rel,
             media_type=media_type,
             run_id=run_id,
-            finding_ids=finding_ids,
-            metadata=meta,
+            finding_ids=list(finding_ids or []),
+            metadata=meta_dict,
         )
 
     @_require_vault_open
