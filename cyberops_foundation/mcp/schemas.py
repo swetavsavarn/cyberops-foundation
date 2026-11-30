@@ -84,8 +84,9 @@ TOOL_SPECS: dict[str, McpToolSpec] = {
     "nmap_scan_submit": McpToolSpec(
         name="nmap_scan_submit",
         description=(
-            "Submit a typed Nmap ExecutionIntent via ExecutionRouter. "
-            "Authorization, approvals, and rate limits remain owner-enforced."
+            "Submit a typed Nmap ExecutionIntent via ExecutionRouter (local) "
+            "or KaliExecutionCoordinator (kali). Authorization, approvals, and "
+            "rate limits remain owner-enforced. Never bypasses scope gates."
         ),
         input_schema=_obj_schema(
             {
@@ -97,6 +98,10 @@ TOOL_SPECS: dict[str, McpToolSpec] = {
                 "nmap_args": {"type": "object", "additionalProperties": True},
                 "approval_id": {"type": ["string", "null"]},
                 "timeout_seconds": {"type": "integer", "minimum": 1, "maximum": 86400},
+                "execution_target": {
+                    "type": "string",
+                    "enum": ["local", "kali"],
+                },
             },
             [
                 "engagement_id",

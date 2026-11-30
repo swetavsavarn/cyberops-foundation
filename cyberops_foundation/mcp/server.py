@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any, BinaryIO, Optional, TextIO
 
 from ..execution.intent import CaptureLimits, EvidenceRequirements, ExecutionConfig, ExecutionIntent
+from ..execution.kali.executor import KaliExecutionCoordinator, KaliGovernedResult
 from ..execution.router import ExecutionError, ExecutionRouter
 from ..execution.spool import SpoolPathError, resolve_confined_spool_dir
 from ..results.ingestor import ResultsEngine
@@ -101,10 +102,12 @@ class FoundationMcpServer:
         *,
         results_engine: Optional[ResultsEngine] = None,
         auth_token: Optional[str] = None,
+        kali_coordinator: Optional[KaliExecutionCoordinator] = None,
     ):
         self.store = store
         self.router = router
         self.results_engine = results_engine or ResultsEngine()
+        self.kali_coordinator = kali_coordinator
         env_tok = os.environ.get("CYBEROPS_MCP_AUTH_TOKEN")
         configured = auth_token if auth_token is not None else env_tok
         self._auth_token = str(configured) if configured else None
@@ -346,6 +349,15 @@ class FoundationMcpServer:
         target = _parse_target(dict(args["target"]))
         nmap_args = dict(args.get("nmap_args") or {})
         timeout = int(args.get("timeout_seconds") or 60)
+        execution_target = str(args.get("execution_target") or "local")
+        if execution_target not in ("local", "kali"):
+            raise JsonRpcError(VALIDATION_ERROR, "execution_target must be local or kali")
+
+        if execution_target == "kali":
+            return self._tool_nmap_scan_submit_kali(
+                args, target=target, nmap_args=nmap_args, timeout=timeout
+            )
+
         intent = ExecutionIntent(
             engagement_id=str(args["engagement_id"]),
             client_request_id=str(args["client_request_id"]),
@@ -361,7 +373,47 @@ class FoundationMcpServer:
         result = self.router.submit(intent)
         sanitized = _sanitize_execution_row(dict(result))
         assert sanitized is not None
+        sanitized["execution_target"] = "local"
         return {"ok": True, "execution": sanitized}
+
+    def _tool_nmap_scan_submit_kali(
+        self,
+        args: dict[str, Any],
+        *,
+        target: TargetRef,
+        nmap_args: dict[str, Any],
+        timeout: int,
+    ) -> dict[str, Any]:
+        if self.kali_coordinator is None:
+            raise JsonRpcError(
+                VALIDATION_ERROR,
+                "kali execution target not configured",
+            )
+        intent = ExecutionIntent(
+            engagement_id=str(args["engagement_id"]),
+            client_request_id=str(args["client_request_id"]),
+            tool_id="nmap_kali",
+            policy_method=str(args["policy_method"]),
+            target=target,
+            args=nmap_args,
+            approval_id=args.get("approval_id"),
+            timeout_seconds=timeout,
+            capture=CaptureLimits(),
+            evidence=EvidenceRequirements(store_evidence=False),
+        )
+        governed: KaliGovernedResult = self.kali_coordinator.submit(intent)
+        envelope = {
+            "execution_id": governed.execution_id,
+            "overall_result": governed.overall_result,
+            "refusal_reason": governed.refusal_reason,
+            "decision_id": governed.decision_id,
+            "execution_target": "kali",
+            "state": governed.overall_result,
+        }
+        if governed.transport is not None:
+            envelope["timed_out"] = governed.transport.timed_out
+            envelope["xml_fetched"] = governed.transport.xml_fetched
+        return {"ok": True, "execution": redact_secrets_in_obj(envelope)}
 
     def _tool_execution_status(self, args: dict[str, Any]) -> dict[str, Any]:
         eid = str(args["execution_id"])
@@ -376,15 +428,41 @@ class FoundationMcpServer:
 
     def _tool_execution_cancel(self, args: dict[str, Any]) -> dict[str, Any]:
         eid = str(args["execution_id"])
-        result = self.router.cancel(eid)
-        return {"ok": True, "cancel": _sanitize_execution_row(dict(result)) or result}
+        row = self.store._execution_get(eid)
+        if row is not None:
+            result = self.router.cancel(eid)
+            return {
+                "ok": True,
+                "execution_target": "local",
+                "cancel": _sanitize_execution_row(dict(result)) or result,
+            }
+        if self.kali_coordinator is not None:
+            result = self.kali_coordinator.cancel(eid)
+            return {
+                "ok": True,
+                "execution_target": "kali",
+                "cancel": redact_secrets_in_obj(dict(result)),
+            }
+        raise JsonRpcError(NOT_FOUND, "execution not found")
 
     def _resolve_nmap_xml(self, execution_id: str) -> Path:
+        """
+        Resolve confined spool work/nmap.xml for local router jobs or Kali jobs.
+
+        Local jobs have an execution_jobs row with spool_path_rel.
+        Kali coordinator jobs write the same confined path without a job row —
+        confinement still requires exact ``spool/execution/<execution_id>``.
+        """
         row = self.store._execution_get(execution_id)
-        if row is None:
-            raise JsonRpcError(NOT_FOUND, "execution not found")
-        spool_rel = row.get("spool_path_rel")
-        spool = resolve_confined_spool_dir(self.store.root, execution_id, spool_rel)
+        spool_rel = row.get("spool_path_rel") if row else None
+        try:
+            spool = resolve_confined_spool_dir(
+                self.store.root, execution_id, spool_rel
+            )
+        except SpoolPathError:
+            if row is None:
+                raise JsonRpcError(NOT_FOUND, "execution not found") from None
+            raise
         xml_path = spool / "work" / "nmap.xml"
         # Confinement: path must remain under spool/work
         xml_real = Path(os.path.realpath(xml_path))
